@@ -18,7 +18,7 @@ on:
 
 jobs:
   e2e-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -30,10 +30,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.x'
 
@@ -50,17 +50,17 @@ jobs:
 
       - name: Publish test report
         if: always()
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v3
         with:
-          name: E2E Test Results
+          name: E2E Test Results (${{ matrix.environment }})
           path: TestResults/**/*.trx
           reporter: dotnet-trx
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: test-results-${{ github.job }}-${{ github.run_id }}
+          name: test-results-${{ matrix.environment }}-${{ github.run_id }}
           path: |
               TestResults/**/*.trx
               TestResults/**/*.html
