@@ -62,6 +62,37 @@ public abstract class TestBase
         Playwright.Dispose();
     }
 
+    // ===== NEW: start =====
+    protected async Task GotoAsync(string url, int maxAttempts = 3)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await Page.GotoAsync(url, new PageGotoOptions
+                {
+                    WaitUntil = WaitUntilState.Load
+                });
+                return;
+            }
+            catch (Exception ex) when (attempt < maxAttempts && IsTransientNavigationError(ex))
+            {
+                TestContext.Progress.WriteLine($"Navigation to {url} failed (attempt {attempt}/{maxAttempts}): {ex.Message.Split('\n')[0]}. Retrying...");
+                await Task.Delay(TimeSpan.FromSeconds(5 * attempt));
+            }
+        }
+    }
+
+    private static bool IsTransientNavigationError(Exception ex) =>
+        ex is System.TimeoutException ||
+        (ex is PlaywrightException && (
+            ex.Message.Contains("ERR_CONNECTION_REFUSED") ||
+            ex.Message.Contains("ERR_CONNECTION_RESET") ||
+            ex.Message.Contains("ERR_CONNECTION_CLOSED") ||
+            ex.Message.Contains("ERR_TIMED_OUT") ||
+            ex.Message.Contains("ERR_NAME_NOT_RESOLVED")));
+    // ===== NEW: end =====
+    
     /// <summary>
     /// Tries several locator strategies and returns the first one that exists (count>0).
     /// This keeps tests resilient while the UI is still evolving.

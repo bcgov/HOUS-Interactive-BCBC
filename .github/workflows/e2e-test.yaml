@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        environment: [dev, test]  # Add 'prod' when ready
+        environment: [dev]  # Add 'test' 'prod' when ready
     environment: ${{ matrix.environment }}
 
     # env:
