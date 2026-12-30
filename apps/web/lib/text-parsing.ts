@@ -407,7 +407,14 @@ function parseInlineFormatting(text: string, interactive: boolean = true, startI
     } else if (token.startsWith('^{')) {
       // Superscript
       nodes.push(
-        React.createElement('sup', { key: `sup-${keyIndex}` }, token.slice(2, -1))
+        React.createElement(
+          'sup',
+          {
+            key: `sup-${keyIndex}`,
+            ...(/^\^\{\(\d+\)\}$/.test(token) ? { 'data-note-reference': true } : {}),
+          },
+          token.slice(2, -1)
+        )
       );
     }
 
@@ -759,6 +766,12 @@ function formatInternalReference(referenceId: string, format?: InternalRefFormat
       return isShortNumeric
         ? `(${paragraph})`
         : `Sentence ${baseNumber}.(${paragraph}).`;
+    }
+
+    if (appendixLetter && !appendixSection && !subsection && !article && (table || figure)) {
+      const appendixLevelNumber = `${appendixLetter}-${table || figure}`;
+      if (isShortNumeric) return appendixLevelNumber;
+      return table ? `Table ${appendixLevelNumber}` : `Figure ${appendixLevelNumber}`;
     }
 
     if (table) {
@@ -1553,14 +1566,30 @@ export function parseTextWithMarkers(
             )
           );
         } else {
+          const previousNode = nodes[nodes.length - 1];
+          const closingText = sanitizedText.slice(marker.end).match(/^\s*(\)[.,;:]?)/);
+          const isBracketed =
+            typeof previousNode === 'string' && previousNode.endsWith('(') && closingText !== null;
+
+          if (isBracketed) {
+            nodes[nodes.length - 1] = previousNode.slice(0, -1);
+          }
+
           nodes.push(
             React.createElement(CrossReferenceLink, {
               key: `standards-${marker.start}`,
               referenceId: `${standardsType}:${standardsId}`,
               displayText: standardsText,
               interactive,
+              openingText: isBracketed ? '(' : undefined,
+              closingText: isBracketed ? closingText[1] : undefined,
             })
           );
+
+          if (isBracketed) {
+            lastIndex = marker.end + closingText[0].length;
+            break;
+          }
         }
         if (trailingWhitespace > 0) {
           nodes.push(' '.repeat(trailingWhitespace));
@@ -1611,15 +1640,36 @@ export function parseTextWithMarkers(
       }
 
       case 'tableNote': {
-        nodes.push(
-          React.createElement(CrossReferenceLink, {
-            key: `table-note-${marker.start}`,
-            referenceId: marker.tableNoteId!,
-            displayText: getNoteLabel(marker.tableNoteId!),
-            interactive,
-            tableNote: true,
-          })
-        );
+        const noteLink = React.createElement(CrossReferenceLink, {
+          key: `table-note-${marker.start}`,
+          referenceId: marker.tableNoteId!,
+          displayText: getNoteLabel(marker.tableNoteId!),
+          interactive,
+          tableNote: true,
+        });
+        if (nodes[nodes.length - 1] === '') {
+          nodes.pop();
+        }
+        const precedingNode = nodes[nodes.length - 1];
+
+        if (typeof precedingNode === 'string' && /\S$/.test(precedingNode)) {
+          nodes[nodes.length - 1] = precedingNode.slice(0, -1);
+          nodes.push(
+            React.createElement(
+              'span',
+              { key: `table-note-tail-${marker.start}`, className: 'cross-reference-link-tail' },
+              precedingNode.slice(-1),
+              noteLink
+            )
+          );
+        } else if (
+          React.isValidElement<{ className?: string; children?: React.ReactNode }>(precedingNode) &&
+          precedingNode.props.className === 'cross-reference-link-tail'
+        ) {
+          nodes[nodes.length - 1] = React.cloneElement(precedingNode, undefined, precedingNode.props.children, noteLink);
+        } else {
+          nodes.push(noteLink);
+        }
         lastIndex = skipWhitespaceBeforePunctuation(sanitizedText, marker.end);
         break;
       }
